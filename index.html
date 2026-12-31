@@ -29,7 +29,7 @@ input,select{height:44px;border:1.5px solid var(--line);border-radius:8px;backgr
 .chip{min-height:44px;border:1.5px solid var(--line);border-radius:22px;background:none;padding:4px 15px;font-weight:500}
 .chip[aria-pressed=true]{background:var(--red);color:var(--on);border-color:var(--red)}
 .mut{color:var(--mut)}a{color:var(--hot)}[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){html:not(.auf) *,html:not(.auf) *::before,html:not(.auf) *::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -52,8 +52,8 @@ html.auf .top h1>*{visibility:hidden}html.auf{overflow:hidden}html.auf,html.auf 
 <div id="auf" aria-hidden="true"><div id="aufG"></div><div id="aufL"><i><svg viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#3ddbd0"/><rect x="18" y="39" width="60" height="38" rx="5" fill="#101216"/><path d="M41 52a7 7 0 1 1 10.5 6c-2.5 1.5-3.5 2.7-3.5 5" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/><circle cx="48" cy="69.5" r="2.9" fill="#ffffff"/></svg><svg class="arm" viewBox="0 0 96 96"><g transform="rotate(-13 20 36)"><rect x="18" y="22" width="60" height="13" rx="3" fill="#101216"/><path d="M28 22h9l-7 13h-9zM46 22h9l-7 13h-9zM64 22h9l-7 13h-9z" fill="#ffffff"/></g></svg></i></div><div id="aufN"><i>Was schauen wir?</i></div></div>
 <script>
 // Nur beim Öffnen der App, nicht beim Neuladen und nicht bei reduzierter Bewegung
-{let neu=true;try{neu=!sessionStorage.getItem('waschauen-auf');sessionStorage.setItem('waschauen-auf','1')}catch{}
-if(neu&&!matchMedia('(prefers-reduced-motion:reduce)').matches){document.documentElement.classList.add('auf');window.aufSeit=performance.now();setTimeout(()=>window.aufWeg?.(),9000)}else document.getElementById('auf').remove()}
+{let neu=true,wahl=null;try{neu=!sessionStorage.getItem('waschauen-auf');sessionStorage.setItem('waschauen-auf','1');wahl=localStorage.getItem('waschauen-anim')}catch{}
+if(neu&&(wahl?wahl==='an':!matchMedia('(prefers-reduced-motion:reduce)').matches)){document.documentElement.classList.add('auf');window.aufSeit=performance.now();setTimeout(()=>window.aufWeg?.(),9000)}else document.getElementById('auf').remove()}
 </script>
 <style>
 html{scrollbar-gutter:stable;scrollbar-color:var(--line) var(--bg)}
@@ -148,7 +148,7 @@ summary::after{content:'';flex:none;width:9px;height:9px;border:solid currentCol
 <details id="pRes"><summary><h3>Zurücksetzen</h3><span class="mut"></span></summary><div class="in"><p class="mut">Löscht alle Lieblingstitel und Bewertungen. Gemerkte, «Schon gesehen», Abos und Katalog bleiben.</p>
  <button class="btn alt" id="reset">Lieblingstitel und Bewertungen zurücksetzen</button>
  <div id="resetAsk" hidden><p id="resetTxt" style="font-weight:600"></p><div class="chips"><button class="btn" id="resetYes">Ja, alles löschen</button><button class="btn alt" id="resetNo">Abbrechen</button></div></div></div></details>
-<details id="pInfo"><summary><h3>Über die App</h3><span class="mut" id="zVer"></span></summary><div class="in"><p class="mut"><span id="quelle">Anbieter und Altersfreigaben der Startliste sind nur zum Teil geprüft.</span> Mit «Anbieter jetzt prüfen» in den Details bekommst du den aktuellen Stand für die Schweiz.</p><p id="store"></p></div></details>
+<details id="pInfo"><summary><h3>Über die App</h3><span class="mut" id="zVer"></span></summary><div class="in"><label class="sw"><input type="checkbox" id="anim">Startanimation beim Öffnen zeigen</label><p class="mut" id="animTxt" hidden>Auf diesem Gerät sind Animationen in den Systemeinstellungen ausgeschaltet. Mit dem Haken läuft die Startanimation trotzdem.</p><p class="mut"><span id="quelle">Anbieter und Altersfreigaben der Startliste sind nur zum Teil geprüft.</span> Mit «Anbieter jetzt prüfen» in den Details bekommst du den aktuellen Stand für die Schweiz.</p><p id="store"></p></div></details>
 </div></section>
 <section id="v-abocheck" hidden><h2 class="sec">Abo-Check</h2><p class="mut">Verglichen werden die 300 ungesehenen Titel, die am besten zu deinem Geschmack passen, und deine Gemerkten. Den Preis kannst du anpassen.</p><p id="aboTip" style="font-size:18px;max-width:70ch"></p><div id="abo"></div></section>
 </main>
@@ -427,6 +427,21 @@ async function links(L){
   const R=await sparql(`SELECT ?t ?q ?v WHERE{VALUES ?t{${X.map(x=>`"${x.n}"`).join(' ')}} VALUES ?q{${Object.keys(P).map(p=>'wdt:'+p).join(' ')}} ?i wdt:${key} ?t; ?q ?v}`);
   for(const b of R||[]){const p=b.q.value.split('/').pop(),x=by.get(b.t.value),v=b.v.value;if(x&&fmt[p]&&x.p.includes(P[p])&&(p==='P8298'?/^[a-z-]+\/[0-9a-f]{8}-[0-9a-f-]{27}$/.test(v):/^[\w.:\/-]+$/.test(v))&&!x.l?.[P[p]]){(x.l??={})[P[p]]=fmt[p].replace('$1',v);n++}}
   done++;say(`Direkte Links gesucht: ${done} von ${jobs.length}`,.95+.05*done/jobs.length)}}));return n}
+/* HBO Max: Die Titelübersicht auf hbomax.com nennt zu jedem Titel die Kennung, mit der sich auch die App öffnen lässt.
+   Nur die Windows-App darf sie abrufen, das Handy bekommt die Links über den Abgleich. */
+const HL='waschauen-hbo',LAND=['ch/de','ch/en','de/de','be/en','us'];
+function hboTeile(html,art){const M=new Map();for(const a of new DOMParser().parseFromString(html,'text/html').querySelectorAll('a[href]')){
+  const m=a.getAttribute('href').match(/\/(movie|show)s?\/(?:[^\/?#]+\/)*([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:[?#]|$)/i);if(!m||m[1].toLowerCase()!==art)continue;
+  const t=(a.textContent.trim()||a.getAttribute('aria-label')||'').trim(),y=+(t.match(/\((\d{4})\)\s*$/)?.[1]||0),n=norm(t.replace(/\s*\(\d{4}\)\s*$/,''));if(!n)continue;
+  if(!M.has(n))M.set(n,new Map());M.get(n).set(m[2].toLowerCase(),y)}return M}
+async function hbo(){const L=Object.values(BASE).filter(x=>x.p.includes('hbo'));const unklar=new Set();let neu=0,da=0;
+ for(const[k,art]of[['F','movie'],['S','show']]){const by=new Map();for(const x of L)if(x.k===k)for(const n of new Set([x.t.replace(/ \((Realserie|Anime|Serie|Trickserie|TV-Fassung|UK|Film|\d{4}|Staffel \d)\)$/,''),...(x.al||[])].map(norm)))if(n)by.set(n,[...(by.get(n)||[]),x]);
+  for(const l of LAND){let h;try{const r=await fetch(`hbo/${l}/${art}s`);if(!r.ok)continue;h=hboTeile(await r.text(),art)}catch{continue}da+=h.size;
+   for(const[n,ids]of h)for(const x of by.get(n)||[]){if(x.l?.hbo||unklar.has(x.id))continue;
+    // Bei gleichnamigen Titeln nur verlinken, wenn klar ist, welcher gemeint ist
+    let P=[...ids];const j=P.filter(([,y])=>y&&Math.abs(y-x.y)<2);if(j.length)P=j;else P=P.filter(([,y])=>!y);
+    if(P.length!==1||!j.length&&by.get(n).length>1){unklar.add(x.id);continue}x.l={...x.l,hbo:`https://play.hbomax.com/${art}/${P[0][0]}`};neu++}}}
+ return da?neu:-1}
 const fehler=e=>e?.stop?'Angehalten.':e?.key?'TMDB kennt diesen API-Schlüssel nicht. Prüfe, ob du ihn vollständig kopiert hast.':e?.net?'TMDB ist nicht erreichbar. Prüfe deine Internetverbindung und einen allfälligen Werbeblocker.':'Fehler: '+(e?.message||e);
 async function run(code){
  K=code;
@@ -455,7 +470,7 @@ async function eins(code,x){K=code;stop=false;const id=x.n||await findBase(x);co
 async function suche(code,q){K=code;stop=false;const r=await get('/search/multi',{query:q,language:'de-DE',include_adult:'false'}),out=[];
  for(const c of (r?.results||[]).filter(c=>c.media_type==='movie'||c.media_type==='tv').slice(0,8)){const k=c.media_type==='movie'?'F':'S',d=await details(k,c.id),n=d&&fromT(k,d,Date.now());if(n){n.z=1;out.push(n)}}
  return out}
-return{run,eins,suche,fehler,halt:()=>{stop=true}}})();
+return{run,eins,suche,hbo,HL,fehler,halt:()=>{stop=true}}})();
 /* Synchronisierung über das eigene GitHub-Konto (zwei geheime Gists) */
 const SYNC=(()=>{
  const KT='waschauen-sync',KB='waschauen-sync-basis',DN='waschauen-daten.json',CN='waschauen-katalog.txt',API='https://api.github.com';
@@ -518,8 +533,12 @@ const SP='waschauen-spaeter';
 function erinnern(){let bis=0;try{bis=+localStorage.getItem(SP)||0}catch{}const t=Math.floor((Date.now()-stand)/864e5);$('veraltet').hidden=busy!=='kat'&&(t<14||Date.now()<bis);$('vTxt').textContent=`Dein Katalog ist ${t} Tage alt. Jetzt aktualisieren`}
 async function aktualisieren(){const k=code();if(!k)return alle('.kStat',e=>e.textContent='Füge zuerst deinen API-Schlüssel (TMDB) ein.');if(busy)return;merke();
  busy='kat';alle('.kBar,.kStop',e=>e.hidden=false);alle('.keyForm button',e=>e.disabled=true);const n=await TMDB.run(k);busy=null;alle('.keyForm button',e=>e.disabled=false);alle('.kStop',e=>e.hidden=true);if(!n)return;
- alle('.kIn',e=>e.value='');alle('.kBar',e=>e.hidden=true);setBase(clean(n.titel));stand=n.stand;for(const q of Object.values(R))if(q.chk&&!q.found)for(const z of['p','b','chk','note','src'])delete q[z];mirror();katInfo();erinnern();draw();toast(`Katalog aktualisiert: ${n.titel.length.toLocaleString('de-CH')} Titel`);
- try{await saveKat();SYNC.bald()}catch{alle('.kStat',e=>e.textContent+=' Dieser Browser kann den Katalog nicht dauerhaft speichern.')}}
+ alle('.kIn',e=>e.value='');alle('.kBar',e=>e.hidden=true);const altL=new Map(Object.values(BASE).filter(x=>x.n&&x.l).map(x=>[x.k+x.n,x.l]));for(const x of n.titel){const l=x.n&&altL.get(x.k+x.n);if(l)for(const p in l)if(x.p.includes(p)&&!x.l?.[p])(x.l??={})[p]=l[p]}setBase(clean(n.titel));stand=n.stand;for(const q of Object.values(R))if(q.chk&&!q.found)for(const z of['p','b','chk','note','src'])delete q[z];mirror();katInfo();erinnern();draw();toast(`Katalog aktualisiert: ${n.titel.length.toLocaleString('de-CH')} Titel`);
+ try{await saveKat();SYNC.bald();hboHolen(true)}catch{alle('.kStat',e=>e.textContent+=' Dieser Browser kann den Katalog nicht dauerhaft speichern.')}}
+const hboZahl=()=>Object.values(BASE).reduce((a,x)=>{if(x.p.includes('hbo')){a[1]++;if(x.l?.hbo)a[0]++}return a},[0,0]);
+async function hboHolen(zwang){if(!document.documentElement.classList.contains('win')||busy)return;let z=0;try{z=+localStorage.getItem(TMDB.HL)||0}catch{}if(!zwang&&Date.now()-z<6048e5)return;
+ busy='hbo';const n=await TMDB.hbo().catch(()=>-1);busy=null;if(n<0)return;try{localStorage.setItem(TMDB.HL,Date.now())}catch{}
+ if(n){cache=null;stand++;await saveKat().catch(()=>{});draw();SYNC.bald()}katInfo()}
 async function find(){const q=$('wish').value.trim(),say=m=>$('stat').textContent=m;if(busy)return;if(!q)return say('Gib zuerst einen Titel ein.');if(!code())return say(OHNE);
  busy='find';$('go').disabled=true;say('Suche läuft …');
  try{const N=await TMDB.suche(code(),q);fresh=[];for(const n of N){const alt=Object.values(BASE).find(x=>x.k===n.k&&(x.n===n.n||norm(x.t)===norm(n.t)&&Math.abs(x.y-n.y)<2));const id=alt?alt.id:slug(n.t,n.y);if(!alt)BASE[id]={...n,id};if(R[id]?.r===-1)continue;fresh.push(id)}
@@ -537,7 +556,7 @@ async function check(id){if(busy)return;const say=m=>{if(openId===id){checkMsg=m
 const DOPPELT={'Der Batman':'The Batman','Still':'STILL: A Michael J. Fox Movie','Die Schachnovelle':'Schachnovelle','Final Destination 6: Bloodlines':'Final Destination Bloodlines','Star Wars: Die dunkle Bedrohung':'Star Wars: Episode I - Die dunkle Bedrohung','Star Wars: Die Rache der Sith':'Star Wars: Episode III - Die Rache der Sith','Die Eiskönigin II':'Die Eiskönigin 2','Limitless mit Chris Hemsworth':'Ohne Limits mit Chris Hemsworth','Die Good Wife':'The Good Wife'};
 function clean(L){const by=new Map(L.map(x=>[x.t,x])),srf=new Set(ORIG.filter(x=>x.p.includes('srf')).map(x=>x.k+x.t+x.y));
  return L.filter(x=>{const z=!x.s&&by.get(DOPPELT[x.t]);if(z?.s){z.al=[...new Set([...(z.al||[]),x.t])];if(x.r2)z.r2=x.r2;return false}return true}).map(x=>srf.has(x.k+x.t+x.y)&&!x.p.includes('srf')?{...x,p:[...x.p,'srf'],b:false}:x)}
-function katInfo(){$('zKat').textContent='Stand '+new Date(stand).toLocaleDateString('de-CH');$('zVer').textContent='Version 1.1.0';$('katTxt').textContent=`Dein Katalog hat ${Object.keys(BASE).length.toLocaleString('de-CH')} Titel, Stand ${new Date(stand).toLocaleDateString('de-CH')}. Beim Aktualisieren werden Anbieter, Altersfreigaben, Titelbilder, direkte Links und Empfehlungen neu geholt. Lass die App dabei offen.`;
+function katInfo(){$('zKat').textContent='Stand '+new Date(stand).toLocaleDateString('de-CH');$('zVer').textContent='Version 1.1.1';$('katTxt').textContent=`Dein Katalog hat ${Object.keys(BASE).length.toLocaleString('de-CH')} Titel, Stand ${new Date(stand).toLocaleDateString('de-CH')}. Bei HBO Max führen ${hboZahl()[0].toLocaleString('de-CH')} von ${hboZahl()[1].toLocaleString('de-CH')} Titeln direkt zum Film oder zur Serie. Beim Aktualisieren werden Anbieter, Altersfreigaben, Titelbilder, direkte Links und Empfehlungen neu geholt. Lass die App dabei offen.`;
  $('quelle').textContent='Titeldaten von TMDB, Streaming-Angaben von JustWatch. Diese App nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert. Direkte Links von Wikidata.'}
 alle('.keyForm',f=>f.onsubmit=e=>{e.preventDefault();aktualisieren()});
 alle('.keep',c=>c.onchange=()=>{alle('.keep',o=>o.checked=c.checked);merke()});
@@ -615,6 +634,7 @@ function route(){let v=location.hash.slice(1);v=FRUEHER[v]||v;if(!SEITEN.include
  SEITEN.forEach(n=>$('v-'+n).hidden=n!==v);
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(v==='abocheck')abo();
  if(v!==jetzt)scrollTo(0,v==='profil'?0:pos[v]||0);jetzt=v}
+{const ruhig=matchMedia('(prefers-reduced-motion:reduce)').matches;let w=null;try{w=localStorage.getItem('waschauen-anim')}catch{}$('anim').checked=w?w==='an':!ruhig;$('animTxt').hidden=!ruhig;$('anim').onchange=e=>{try{localStorage.setItem('waschauen-anim',e.target.checked?'an':'aus')}catch{}}}
 history.scrollRestoration='manual';
 /* Startanimation: Das Logo fliegt an seinen Platz oben links */
 async function auftakt(){const A=$('auf');if(!A)return;const H=document.documentElement,L=$('aufL'),N=$('aufN');let fertig;const ende=new Promise(z=>fertig=z);
@@ -625,7 +645,7 @@ async function auftakt(){const A=$('auf');if(!A)return;const H=document.document
   const W=[flug(L,z[0]),flug(N,z[1]),$('aufG').animate([{opacity:1},{opacity:1,offset:.25},{opacity:0}],o)];await Promise.all(W.map(a=>a.finished))}catch{}
  window.aufWeg();return ende}
 addEventListener('hashchange',route);
-loaded.then(()=>{let da=false;try{da=!!localStorage.getItem(KK)}catch{}alle('.keep',e=>e.checked=da);hinweis();katInfo();erinnern();draw();route();$('abos').open=!paid().length&&!S.none;requestAnimationFrame(()=>requestAnimationFrame(async()=>{await auftakt();SYNC.start()}))},()=>{window.aufWeg?.();$('auf')?.remove();document.documentElement.classList.remove('auf');toast('Der Katalog liess sich nicht laden.')});
+loaded.then(()=>{let da=false;try{da=!!localStorage.getItem(KK)}catch{}alle('.keep',e=>e.checked=da);hinweis();katInfo();erinnern();draw();route();$('abos').open=!paid().length&&!S.none;requestAnimationFrame(()=>requestAnimationFrame(async()=>{await auftakt();SYNC.start();setTimeout(()=>hboHolen(),8000)}))},()=>{window.aufWeg?.();$('auf')?.remove();document.documentElement.classList.remove('auf');toast('Der Katalog liess sich nicht laden.')});
 const zu=()=>{fresh=[];$('stat').textContent='Sucht in der Filmdatenbank TMDB und fügt die Treffer deinem Katalog hinzu.';draw()};
 $('wish').oninput=e=>{if(!e.target.value.trim()&&fresh.length)zu()};
 $('wish').onkeydown=e=>{if(e.key==='Enter')find()};
