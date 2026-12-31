@@ -155,7 +155,7 @@ summary::after{content:'';flex:none;width:9px;height:9px;border:solid currentCol
 <details id="pKat"><summary><h3>Katalog aktualisieren</h3><span class="mut" id="zKat"></span></summary><div class="in"><p class="mut" id="katTxt"></p>
  <form class="keyForm"><input type="password" class="kIn" autocomplete="off" aria-label="API-Schlüssel (TMDB)" placeholder="API-Schlüssel (TMDB)"><button class="btn">Aktualisieren</button></form>
  <label class="sw"><input type="checkbox" class="keep">API-Schlüssel auf diesem Gerät merken</label>
- <label class="sw" id="autoZeile" hidden><input type="checkbox" id="autoAn">Jede Woche automatisch aktualisieren</label><div class="kBar bar" hidden><i></i></div><p class="kStat" role="status"></p><button type="button" class="btn alt kStop" hidden>Anhalten</button>
+ <label class="sw" id="teilZeile" hidden><input type="checkbox" id="teilAn">Katalog für alle Nutzer der App bereitstellen</label><label class="sw" id="autoZeile" hidden><input type="checkbox" id="autoAn">Jede Woche automatisch aktualisieren</label><div class="kBar bar" hidden><i></i></div><p class="kStat" role="status"></p><button type="button" class="btn alt kStop" hidden>Anhalten</button>
  <p class="mut">Den API-Schlüssel findest du bei <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB unter Einstellungen, API</a>. Er wird nur an TMDB geschickt.</p></div></details>
 <details id="pBak"><summary><h3>Sicherung</h3><span class="mut"></span></summary><div class="in"><p class="mut">Speichert Lieblingstitel, Bewertungen, Gemerkte und Abos in einer Datei, zum Beispiel für ein anderes Gerät.</p>
  <div class="chips"><button class="btn alt" id="bakOut">Sicherung speichern</button><button class="btn alt" id="bakIn">Sicherung laden</button><input type="file" id="bakFile" accept=".json,application/json" hidden></div></div></details>
@@ -409,7 +409,7 @@ let weg=[],tiefe=0,danach=null;
 const weiter=()=>{const f=danach;danach=null;f?.()},schliessen=f=>{danach=f;$('dlg').close()};
 addEventListener('popstate',e=>{const z=e.state?.film||0,k=!$('kino').hidden;if(!$('dlg').open)return weiter();if(z>=tiefe)return;tiefe=z;if(k)return kinoWeg();if(z&&weg.length)show(weg.pop(),'zurueck');else{tiefe=0;$('dlg').close()}});
 function kinoWeg(){$('kino').hidden=true;$('kino').querySelector('iframe')?.remove()}
-function kino(x){const f=document.createElement('iframe');f.src=`https://www.youtube-nocookie.com/embed/${x.tr}?autoplay=1&playsinline=1&rel=0&hl=de`;f.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';f.allowFullscreen=true;f.title='Trailer zu '+x.t;f.referrerPolicy='strict-origin-when-cross-origin';$('kino').append(f);$('kino').hidden=false;history.pushState({film:++tiefe},'');$('kinoZu').focus()}
+function kino(x){const f=document.createElement('iframe');f.src=`https://www.youtube-nocookie.com/embed/${encodeURIComponent(x.tr)}?autoplay=1&playsinline=1&rel=0&hl=de`;f.allow='autoplay; fullscreen; encrypted-media; picture-in-picture';f.allowFullscreen=true;f.title='Trailer zu '+x.t;f.referrerPolicy='strict-origin-when-cross-origin';$('kino').append(f);$('kino').hidden=false;history.pushState({film:++tiefe},'');$('kinoZu').focus()}
 $('dlg').addEventListener('cancel',e=>{if(!$('kino').hidden){e.preventDefault();history.back()}});
 /* Nach rechts ziehen auf dem Handy. Ganz am Rand übernimmt das Handy selbst. */
 {const D=$('dlg');let a=null;const klein=()=>innerWidth<=700;
@@ -535,6 +535,7 @@ async function suche(code,q){K=code;stop=false;const r=await get('/search/multi'
 return{run,eins,suche,hbo,HL,fehler,halt:()=>{stop=true}}})();
 /* Synchronisierung über das eigene GitHub-Konto (zwei geheime Gists) */
 const SYNC=(()=>{
+ const BESITZER='Handi4953',ON='waschauen-katalog-fuer-alle.txt',OD='Was schauen wir? Katalog für alle, Stand ';
  const KT='waschauen-sync',KB='waschauen-sync-basis',DN='waschauen-daten.json',CN='waschauen-katalog.txt',API='https://api.github.com';
  let C={},laeuft=false,nochmal=false,uhr=0,still=false,fern=0;try{C=JSON.parse(localStorage.getItem(KT))||{}}catch{}
  const merk=()=>{try{localStorage.setItem(KT,JSON.stringify(C))}catch{}},an=()=>!!C.token;
@@ -574,17 +575,35 @@ const SYNC=(()=>{
    await new Promise(z=>setTimeout(z,1500));const g=await api('/gists/'+C.d);if(await text(g.files[DN])!==c&&runde<4)return lauf(runde+1)}
   try{localStorage.setItem(KB,j({d:C.d,S:m.S,R:m.R}))}catch{}
  }
+ /* Katalog für alle: Die Windows-App des Besitzers legt ihn als öffentlichen Gist ab, ohne Bewertungen und ohne selbst gesuchte Titel */
+ async function bereitstellen(){if(!WIN||C.fuer===stand||busy==='kat'||stand<=J('d-kat').stand||!mitNoten())return;try{if(localStorage.getItem('waschauen-teilen')==='aus')return}catch{}
+  if(!C.login){C.login=(await api('/user')).login||'?';merk();teilenZeigen()}if(C.login!==BESITZER)return;
+  const st=stand,o=await offen();if(o&&o.stand>=st){C.fuer=st;return merk()}
+  const c=await packe(j({stand:st,titel:Object.values(BASE).filter(x=>x.s&&!x.z).map(({id,z,...x})=>x)})),b=j({description:OD+st,files:{[ON]:{content:c}},...(o?{}:{public:true})});
+  await api(o?'/gists/'+o.id:'/gists',{method:o?'PATCH':'POST',body:b});C.fuer=st;merk();katInfo()}
+ // ohne Schlüssel lesbar, darum auch für Geräte ohne Synchronisierung
+ async function offen(){const h={Accept:'application/vnd.github+json'};if(C.token)h.Authorization='Bearer '+C.token;const q=await fetch(API+'/users/'+BESITZER+'/gists?per_page=100',{cache:'no-store',headers:h});if(!q.ok)throw Error('http '+q.status);
+  const g=(await q.json()).filter(g=>g.public&&g.owner?.login===BESITZER&&g.files?.[ON]).sort((a,b)=>a.created_at<b.created_at?-1:1)[0];return g?{id:g.id,url:g.files[ON].raw_url,stand:+(g.description?.match(/(\d{13})$/)?.[1]||0)}:null}
+ const zahl=v=>Number.isFinite(v)?v:undefined;
+ async function holen(){const k='waschauen-geholt';let z=0;try{z=+localStorage.getItem(k)||0}catch{}if(Date.now()-z<216e5||busy||laeuft)return;
+  const o=await offen();if(o&&o.stand>stand){if(!/^https:\/\/gist\.githubusercontent\.com\//.test(o.url))return;const q=await fetch(o.url,{cache:'no-store'});if(!q.ok)throw Error('http '+q.status);const n=JSON.parse(await entpacke(await q.text()));
+   if(!Array.isArray(n.titel)||n.titel.length<1000||busy||n.stand<=stand)return;
+   const e=eigene(),r_=order,alt=new Map(Object.values(BASE).filter(x=>x.n&&x.l).map(x=>[x.k+x.n,x.l]));
+   const T_=n.titel.filter(x=>typeof x?.t==='string'&&Number.isFinite(x.y)&&Array.isArray(x.g)&&Array.isArray(x.p)).map(x=>({...x,m:zahl(x.m)??90,a:zahl(x.a),tn:zahl(x.tn),tz:zahl(x.tz),l:{...alt.get(x.k+x.n),...x.l}}));
+   setBase(clean(T_));for(const id in e)BASE[id]??={...e[id],id};stand=n.stand;order=r_&&r_.filter(id=>BASE[id]||R[id]);cache=null;await saveKat().catch(()=>{});katInfo();erinnern();draw();bald()}
+  try{localStorage.setItem(k,Date.now())}catch{}}
  const FEHL={netz:'Keine Verbindung. Der Abgleich wird später nachgeholt.',token:'GitHub kennt diesen Schlüssel nicht oder er ist abgelaufen. Erstelle einen neuen.',limit:'GitHub nimmt gerade keine Anfragen mehr an. Der Abgleich wird später nachgeholt.',daten:'Die Daten bei GitHub sind beschädigt. Es wurde nichts überschrieben.'};
  async function los(){clearTimeout(uhr);if(!an())return;if(laeuft){nochmal=true;return}laeuft=true;zeige();say('Wird abgeglichen …');
-  try{await loaded;await lauf();C.zeit=Date.now();merk();say('Zuletzt abgeglichen: '+new Date(C.zeit).toLocaleString('de-CH',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))}
+  try{await loaded;await lauf();await bereitstellen().catch(()=>{});C.zeit=Date.now();merk();say('Zuletzt abgeglichen: '+new Date(C.zeit).toLocaleString('de-CH',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))}
   catch(e){say(FEHL[e.message]||(/^recht/.test(e.message)?'Dem Schlüssel fehlt die Berechtigung «gist».':'Der Abgleich hat nicht geklappt ('+e.message+').'))}
   laeuft=false;zeige();if(nochmal){nochmal=false;bald()}}
  function bald(){if(!an()||still)return;clearTimeout(uhr);uhr=setTimeout(los,2500)}
  function zeige(){$('syForm').hidden=an();$('syAn').hidden=!an();$('syJetzt').disabled=laeuft}
- function start(){zeige();$('syForm').onsubmit=e=>{e.preventDefault();const v=$('syIn').value.trim();if(!v)return say('Füge zuerst den GitHub-Schlüssel ein.');$('syIn').value='';C={token:v};merk();try{localStorage.removeItem(KB)}catch{}los()};
+ function start(){zeige();teilenZeigen();$('syForm').onsubmit=e=>{e.preventDefault();const v=$('syIn').value.trim();if(!v)return say('Füge zuerst den GitHub-Schlüssel ein.');$('syIn').value='';C={token:v};merk();try{localStorage.removeItem(KB)}catch{}los()};
   $('syJetzt').onclick=los;$('syAus').onclick=()=>{clearTimeout(uhr);C={};try{localStorage.removeItem(KT);localStorage.removeItem(KB)}catch{}zeige();say('Getrennt. Deine Daten bleiben auf diesem Gerät und bei GitHub.')};
   if(an())los();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&an()&&Date.now()-(C.zeit||0)>2e4)los()});addEventListener('online',()=>los());setInterval(()=>{if(!document.hidden)los()},3e5)}
- return{start,bald,los,mische}})();
+ const teilenZeigen=()=>{$('teilZeile').hidden=!(WIN&&C.login===BESITZER)};
+ return{start,bald,los,mische,holen,an,teilenZeigen,geteilt:()=>C.login===BESITZER&&C.fuer}})();
 const KK='waschauen-tmdb',alle=(q,f)=>document.querySelectorAll(q).forEach(f),
  getippt=()=>[...document.querySelectorAll('.kIn')].map(e=>e.value.trim()).find(Boolean)||'',code=()=>{try{return getippt()||localStorage.getItem(KK)||''}catch{return getippt()}};
 const OHNE='Dafür braucht es deinen API-Schlüssel (TMDB). Trage ihn im Profil unter «Katalog aktualisieren» ein.';
@@ -592,7 +611,7 @@ function merke(){try{const v=getippt();if(!document.querySelector('.keep').check
 function hinweis(){let da=false;try{da=!!localStorage.getItem(KK)}catch{}alle('.kIn',e=>e.placeholder=da?'API-Schlüssel (TMDB) ist gespeichert':'API-Schlüssel (TMDB)')}
 /* Erinnerung zwei Wochen nach der letzten Aktualisierung */
 const SP='waschauen-spaeter';
-function erinnern(){let bis=0;try{bis=+localStorage.getItem(SP)||0}catch{}const t=Math.floor((Date.now()-stand)/864e5);$('veraltet').hidden=stillLauf&&busy==='kat'||busy!=='kat'&&(t<(WIN&&!autoAn()?7:14)||Date.now()<bis);$('vTxt').textContent=`Dein Katalog ist ${t} Tage alt. Jetzt aktualisieren`}
+function erinnern(){let bis=0;try{bis=+localStorage.getItem(SP)||0}catch{}const t=Math.floor((Date.now()-stand)/864e5);let selbst=SYNC.an();try{selbst=selbst||!!localStorage.getItem(KK)}catch{}$('veraltet').hidden=stillLauf&&busy==='kat'||busy!=='kat'&&(!selbst||t<(WIN&&!autoAn()?7:14)||Date.now()<bis);$('vTxt').textContent=`Dein Katalog ist ${t} Tage alt. Jetzt aktualisieren`}
 /* Vergleicht den neuen Katalog mit dem bisherigen: Welche Titel sind bei einem Anbieter dazugekommen? */
 function neuheiten(alt,neu,jetzt){const M=new Map(),namen=new Set(),V={};for(const x of alt){namen.add(norm(x.t)+x.y);if(!x.n||!x.s)continue;M.set(x.k+x.n,x);for(const p of x.p)(V[x.k+p]??=[]).push(x.v||0)}
  if(M.size<500)return;// Kein brauchbarer Vergleich
@@ -602,6 +621,7 @@ function neuheiten(alt,neu,jetzt){const M=new Map(),namen=new Set(),V={};for(con
   for(const p of x.p){if(o?.ne?.[p]&&jetzt-o.ne[p]<MONAT)ne[p]=o.ne[p];else if(o?!o.p.includes(p):(x.v||0)>=(ab[x.k+p]??0))ne[p]=jetzt}
   if(Object.keys(ne).length)x.ne=ne;else delete x.ne}}
 let stillLauf=false;const KA='waschauen-auto',autoAn=()=>{try{return WIN&&localStorage.getItem(KA)!=='aus'&&!!localStorage.getItem(KK)}catch{return false}};
+async function katHolen(){if($('tour'))return void setTimeout(katHolen,3000);await SYNC.holen().catch(()=>{})}
 let versuch=0;function katAuto(){if(!autoAn()||busy||Date.now()-versuch<15e5)return;if(Date.now()-stand<7*864e5&&mitNoten())return;versuch=Date.now();aktualisieren(true)}
 async function aktualisieren(still){stillLauf=still===true;const k=code();if(!k)return alle('.kStat',e=>e.textContent='Füge zuerst deinen API-Schlüssel (TMDB) ein.');if(busy)return;merke();
  busy='kat';alle('.kBar,.kStop',e=>e.hidden=false);$('zKat').textContent='läuft …';alle('.keyForm button',e=>e.disabled=true);const n=await TMDB.run(k);busy=null;alle('.keyForm button',e=>e.disabled=false);alle('.kStop',e=>e.hidden=true);if(!n){stillLauf=false;katInfo();return erinnern()}
@@ -628,7 +648,7 @@ async function check(id){if(busy)return;const say=m=>{if(openId===id){checkMsg=m
 const DOPPELT={'Der Batman':'The Batman','Still':'STILL: A Michael J. Fox Movie','Die Schachnovelle':'Schachnovelle','Final Destination 6: Bloodlines':'Final Destination Bloodlines','Star Wars: Die dunkle Bedrohung':'Star Wars: Episode I - Die dunkle Bedrohung','Star Wars: Die Rache der Sith':'Star Wars: Episode III - Die Rache der Sith','Die Eiskönigin II':'Die Eiskönigin 2','Limitless mit Chris Hemsworth':'Ohne Limits mit Chris Hemsworth','Die Good Wife':'The Good Wife'};
 function clean(L){const by=new Map(L.map(x=>[x.t,x])),srf=new Set(ORIG.filter(x=>x.p.includes('srf')).map(x=>x.k+x.t+x.y));
  return L.filter(x=>{const z=!x.s&&by.get(DOPPELT[x.t]);if(z?.s){z.al=[...new Set([...(z.al||[]),x.t])];if(x.r2)z.r2=x.r2;return false}return true}).map(x=>srf.has(x.k+x.t+x.y)&&!x.p.includes('srf')?{...x,p:[...x.p,'srf'],b:false}:x)}
-function katInfo(){$('zKat').textContent='Stand '+new Date(stand).toLocaleDateString('de-CH');$('zVer').textContent='Version 1.2.0';$('katTxt').textContent=`Dein Katalog hat ${Object.keys(BASE).length.toLocaleString('de-CH')} Titel, Stand ${new Date(stand).toLocaleDateString('de-CH')}. Bei HBO Max führen ${hboZahl()[0].toLocaleString('de-CH')} von ${hboZahl()[1].toLocaleString('de-CH')} Titeln direkt zum Film oder zur Serie. Beim Aktualisieren werden Anbieter, Altersfreigaben, Titelbilder, direkte Links, Bewertungen, Besetzung, Trailer und Empfehlungen neu geholt. Lass die App dabei offen.`;
+function katInfo(){$('zKat').textContent='Stand '+new Date(stand).toLocaleDateString('de-CH');$('zVer').textContent='Version 1.3.0';$('katTxt').textContent=`Dein Katalog hat ${Object.keys(BASE).length.toLocaleString('de-CH')} Titel, Stand ${new Date(stand).toLocaleDateString('de-CH')}. Bei HBO Max führen ${hboZahl()[0].toLocaleString('de-CH')} von ${hboZahl()[1].toLocaleString('de-CH')} Titeln direkt zum Film oder zur Serie. Beim Aktualisieren werden Anbieter, Altersfreigaben, Titelbilder, direkte Links, Bewertungen, Besetzung, Trailer und Empfehlungen neu geholt. Lass die App dabei offen.${SYNC.geteilt()?` Für alle Nutzer bereitgestellt: Stand ${new Date(SYNC.geteilt()).toLocaleDateString('de-CH')}.`:SYNC.an()?'':' Einen neuen Katalog lädt die App normalerweise von selbst, du brauchst hier also nichts zu tun.'}`;
  $('quelle').textContent='Titeldaten von TMDB, Streaming-Angaben von JustWatch. Diese App nutzt die TMDB-API, wird aber von TMDB weder unterstützt noch zertifiziert. Direkte Links von Wikidata.'}
 alle('.keyForm',f=>f.onsubmit=e=>{e.preventDefault();aktualisieren()});
 alle('.keep',c=>c.onchange=()=>{alle('.keep',o=>o.checked=c.checked);merke()});
@@ -761,7 +781,7 @@ async function auftakt(){const A=$('auf');if(!A)return;const H=document.document
   const W=[flug(L,z[0]),flug(N,z[1]),$('aufG').animate([{opacity:1},{opacity:1,offset:.25},{opacity:0}],o)];await Promise.all(W.map(a=>a.finished))}catch{}
  window.aufWeg();return ende}
 addEventListener('hashchange',route);
-loaded.then(()=>{let da=false;try{da=!!localStorage.getItem(KK)}catch{}alle('.keep',e=>e.checked=da||WIN);$('autoZeile').hidden=!WIN;try{$('autoAn').checked=localStorage.getItem(KA)!=='aus'}catch{}$('autoAn').onchange=e=>{try{localStorage.setItem(KA,e.target.checked?'an':'aus')}catch{}erinnern()};$('upSuche').hidden=!WIN;$('upInfo').textContent=WIN?'':'Neue Versionen lädt die App auf dem Handy von selbst.';hinweis();katInfo();erinnern();draw();route();$('abos').open=!paid().length&&!S.none;requestAnimationFrame(()=>requestAnimationFrame(async()=>{await auftakt();SYNC.start();setTimeout(()=>hboHolen(),8000);setTimeout(katAuto,45000);setInterval(katAuto,18e5);updateSuchen();setInterval(()=>updateSuchen(),216e5);if(ERST&&!tourWar())tour();else tourMerk()}))},()=>{window.aufWeg?.();$('auf')?.remove();document.documentElement.classList.remove('auf');toast('Der Katalog liess sich nicht laden.')});
+loaded.then(()=>{let da=false;try{da=!!localStorage.getItem(KK)}catch{}alle('.keep',e=>e.checked=da||WIN);$('autoZeile').hidden=!WIN;try{$('autoAn').checked=localStorage.getItem(KA)!=='aus'}catch{}try{$('teilAn').checked=localStorage.getItem('waschauen-teilen')!=='aus'}catch{}$('teilAn').onchange=e=>{try{localStorage.setItem('waschauen-teilen',e.target.checked?'an':'aus')}catch{}if(e.target.checked)SYNC.los()};$('autoAn').onchange=e=>{try{localStorage.setItem(KA,e.target.checked?'an':'aus')}catch{}erinnern()};$('upSuche').hidden=!WIN;$('upInfo').textContent=WIN?'':'Neue Versionen lädt die App auf dem Handy von selbst.';hinweis();katInfo();erinnern();draw();route();$('abos').open=!paid().length&&!S.none;requestAnimationFrame(()=>requestAnimationFrame(async()=>{await auftakt();SYNC.start();setTimeout(()=>hboHolen(),8000);setTimeout(katAuto,45000);setTimeout(katHolen,2500);setInterval(katHolen,36e5);setInterval(katAuto,18e5);updateSuchen();setInterval(()=>updateSuchen(),216e5);if(ERST&&!tourWar())tour();else tourMerk()}))},()=>{window.aufWeg?.();$('auf')?.remove();document.documentElement.classList.remove('auf');toast('Der Katalog liess sich nicht laden.')});
 const zu=()=>{fresh=[];$('stat').textContent='Sucht in der Filmdatenbank TMDB und fügt die Treffer deinem Katalog hinzu.';draw()};
 $('wish').oninput=e=>{if(!e.target.value.trim()&&fresh.length)zu()};
 $('wish').onkeydown=e=>{if(e.key==='Enter')find()};
